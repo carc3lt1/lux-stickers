@@ -482,6 +482,7 @@ wss.on('connection', (ws) => {
         stickerMessage.width = stickerMessage.width || 512
         stickerMessage.height = stickerMessage.height || 512
         audioMessage.seconds = seg
+        console.log(`[WA] Audio listo: ${(oggBuf.length / 1024).toFixed(1)} KB | seg=${seg}`)
 
         const trabajo = meta.job_id ? trabajos.get(meta.job_id) : null
         const quoted = trabajo?.quotedMsg

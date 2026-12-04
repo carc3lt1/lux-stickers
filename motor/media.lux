@@ -130,9 +130,16 @@ funcion video_a_webp(entrada: texto, salida: texto) -> vacio {
 funcion audio_a_opus(entrada: texto, salida: texto) -> entero {
     ejecutar_comando("ffmpeg", [
         "-y", "-i", entrada,
-        "-vn", "-t", "15",
-        "-af", "asetpts=PTS-STARTPTS", "-c:a", "libopus", "-b:a", "48k", "-ac", "1", "-ar", "48000",
-        "-application", "voip",
+        "-t", "15",
+        "-map", "0:a:0",
+        "-vn", "-sn", "-dn",
+        "-af", "aresample=async=1:first_pts=0",
+        "-c:a", "libopus",
+        "-ar", "48000",
+        "-ac", "1",
+        "-b:a", "32k",
+        "-application", "audio",
+        "-f", "ogg",
         salida
     ])
     retorna duracion_seg(salida)
