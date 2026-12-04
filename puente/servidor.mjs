@@ -476,7 +476,9 @@ wss.on('connection', (ws) => {
 
         const stickerMessage = s.stickerMessage
         const audioMessage = a.audioMessage
-        stickerMessage.isAnimated = meta.animado === 'si'
+        const tieneAnim = webpBuf.includes(Buffer.from('ANIM'));
+        stickerMessage.isAnimated = tieneAnim;
+        console.log(`[WA] WebP listo: ${(webpBuf.length / 1024).toFixed(1)} KB | animado=${tieneAnim}`)
         stickerMessage.width = stickerMessage.width || 512
         stickerMessage.height = stickerMessage.height || 512
         audioMessage.seconds = seg

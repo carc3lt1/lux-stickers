@@ -98,14 +98,33 @@ funcion imagen_a_webp(entrada: texto, salida: texto) -> vacio {
 }
 
 funcion video_a_webp(entrada: texto, salida: texto) -> vacio {
-    ejecutar_comando("ffmpeg", [
-        "-y", "-i", entrada,
-        "-t", "6", "-an",
-        "-vf", "fps=15,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
-        "-c:v", "libwebp", "-lossless", "0", "-compression_level", "6",
-        "-q:v", "50", "-loop", "0", "-preset", "default",
-        salida
-    ])
+    sea filtro_base = "scale=512:512:force_original_aspect_ratio=decrease,setsar=1,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000"
+    sea duraciones: lista<texto> = ["6", "6", "5", "4", "3"]
+    sea fps_lista: lista<texto> = ["12", "10", "10", "8", "8"]
+    sea calidades: lista<texto> = ["50", "35", "25", "18", "12"]
+
+    sea idx = 0
+    mientras idx < longitud(calidades) {
+        sea vf = "fps=" + fps_lista[idx] + "," + filtro_base
+        ejecutar_comando("ffmpeg", [
+            "-y", "-i", entrada,
+            "-t", duraciones[idx],
+            "-an", "-sn", "-dn",
+            "-vf", vf,
+            "-c:v", "libwebp_anim",
+            "-lossless", "0",
+            "-compression_level", "6",
+            "-q:v", calidades[idx],
+            "-loop", "0",
+            "-preset", "default",
+            salida
+        ])
+        sea tam = longitud(leer_bytes(salida))
+        si tam <= 480000 {
+            retorna
+        }
+        idx = idx + 1
+    }
 }
 
 funcion audio_a_opus(entrada: texto, salida: texto) -> entero {
