@@ -308,7 +308,7 @@ async function procesarMensaje(msg) {
     if (esComando) {
       await responderTexto(
         chatId,
-        '🔊 *Lux Stickers*\n\n• Responde a un *video* con */s* para convertirlo en sticker con sonido.\n• Responde a una *foto, GIF o sticker* con */s* y luego manda un audio o nota de voz (máx. 10 s).',
+        '🔊 *Lux Stickers*\n\n• Responde a un *video* con */s* para convertirlo en sticker con sonido.\n• Responde a una *foto, GIF o sticker* con */s* y luego manda un audio o nota de voz (máx. 15 s).',
         msg,
       )
     }
@@ -316,7 +316,7 @@ async function procesarMensaje(msg) {
   }
 
   if (nodo.kind === 'video' && nodo.seconds > MAX_VIDEO_SEG) {
-    await responderTexto(chatId, `🎞️ El video no debe superar ${MAX_VIDEO_SEG} s (Lux recorta 6 s de animación y 10 s de audio).`, msg)
+    await responderTexto(chatId, `🎞️ El video no debe superar ${MAX_VIDEO_SEG} s (Lux recorta hasta 15 s de animación y audio).`, msg)
     return
   }
 
@@ -346,7 +346,7 @@ async function procesarMensaje(msg) {
         const anterior = pendientes.get(clave)
         if (anterior) await limpiarArchivo(anterior.mediaPath)
         pendientes.set(clave, { mediaPath, animado: true, ts: Date.now() })
-        await responderTexto(chatId, '🔇 Ese video no tiene sonido. Manda un *audio o nota de voz* (máx. 10 s) en los próximos 2 minutos.', msg)
+        await responderTexto(chatId, '🔇 Ese video no tiene sonido. Manda un *audio o nota de voz* (máx. 15 s) en los próximos 2 minutos.', msg)
         return
       }
 
@@ -364,7 +364,7 @@ async function procesarMensaje(msg) {
       animado: nodo.kind === 'video' || !!nodo.isAnimated,
       ts: Date.now(),
     })
-    await responderTexto(chatId, '🎙️ ¡Listo! Ahora manda un *audio o nota de voz* (máx. 10 s) en los próximos 2 minutos.', msg)
+    await responderTexto(chatId, '🎙️ ¡Listo! Ahora manda un *audio o nota de voz* (máx. 15 s) en los próximos 2 minutos.', msg)
   } catch (e) {
     await limpiarArchivo(mediaPath)
     console.error('[BOT] Error:', e.message)
@@ -465,7 +465,7 @@ wss.on('connection', (ws) => {
 
       if (paso === 2 && isBinary) {
         const oggBuf = Buffer.from(data)
-        const seg = Math.max(1, Math.min(10, Number(meta.seg || 1)))
+        const seg = Math.max(1, Math.min(15, Number(meta.seg || 1)))
         const opts = { upload: sock.waUploadToServer }
 
         const s = await prepareWAMessageMedia({ sticker: webpBuf }, opts)

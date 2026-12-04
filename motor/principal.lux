@@ -99,7 +99,7 @@ funcion iniciar() -> vacio {
             entrada_audio = entrada_media
         }
 
-        muestra "[2/4] Convirtiendo audio a OGG Opus (max 10 s) y firmando EXIF (" + autor + ")..."
+        muestra "[2/4] Convirtiendo audio a OGG Opus (max 15 s) y firmando EXIF (" + autor + ")..."
         sea seg = audio_a_opus(entrada_audio, ogg_ruta)
 
         sea webp_crudo = leer_bytes(webp_ruta)
