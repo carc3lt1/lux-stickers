@@ -1,0 +1,17 @@
+pide consola
+pide archivos "."
+importar "exif.lux"
+
+sea orig = leer_bytes("salida/test_animado.webp")
+sea firmado = inyectar_exif_webp(orig, "Lux Sound Stickers", "CARC3LT")
+escribir_bytes("salida/test_firmado.webp", firmado)
+
+sea flag_exif = (firmado[20] & 0x08) == 0x08
+muestra "Original: " + longitud(orig) + " bytes -> Firmado: " + longitud(firmado) + " bytes"
+muestra "Bit VP8X EXIF activo: " + flag_exif
+
+si flag_exif y longitud(firmado) > longitud(orig) {
+    muestra "OK: EXIF inyectado en WebP desde WASM puro"
+} sino {
+    lanzar "FALLO en inyección EXIF"
+}

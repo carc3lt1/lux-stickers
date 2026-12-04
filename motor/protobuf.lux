@@ -1,0 +1,74 @@
+// Codificador Protobuf manual para WhatsApp audioStickerMessage (WASM puro)
+
+funcion pb_varint(n: entero) -> bytes {
+    si n < 0 {
+        lanzar "pb_varint requiere un entero no negativo"
+    }
+    sea tam = 1
+    sea tmp = n
+    mientras tmp > 127 {
+        tam = tam + 1
+        tmp = tmp >> 7
+    }
+
+    sea out = crear_bytes(tam)
+    sea i = 0
+    sea val = n
+    mientras val > 127 {
+        out[i] = (val & 0x7f) | 0x80
+        val = val >> 7
+        i = i + 1
+    }
+    out[i] = val & 0x7f
+    retorna out
+}
+
+funcion pb_concat(a: bytes, b: bytes) -> bytes {
+    sea la = longitud(a)
+    sea lb = longitud(b)
+    sea out = crear_bytes(la + lb)
+
+    sea i = 0
+    mientras i < la {
+        out[i] = a[i]
+        i = i + 1
+    }
+    sea j = 0
+    mientras j < lb {
+        out[la + j] = b[j]
+        j = j + 1
+    }
+    retorna out
+}
+
+// Campo Protobuf tipo 2 (length-delimited): varint(num << 3 | 2) + varint(len) + datos
+funcion pb_campo(num: entero, datos: bytes) -> bytes {
+    sea tag = pb_varint((num << 3) | 2)
+    sea largo = pb_varint(longitud(datos))
+    retorna pb_concat(pb_concat(tag, largo), datos)
+}
+
+// Ensambla Message.audioStickerMessage (campo 134) desde StickerMessage y AudioMessage crudos
+funcion armar_audio_sticker(sticker_bytes: bytes, audio_bytes: bytes) -> bytes {
+    // StickerMessage.audioMessage = 26
+    sea sticker_con_sonido = pb_concat(sticker_bytes, pb_campo(26, audio_bytes))
+    // Message.stickerMessage = 26
+    sea mensaje_interno = pb_campo(26, sticker_con_sonido)
+    // FutureProofMessage.message = 1
+    sea future_proof = pb_campo(1, mensaje_interno)
+    // Message.audioStickerMessage = 134
+    retorna pb_campo(134, future_proof)
+}
+
+funcion bytes_a_hex(datos: bytes) -> texto {
+    sea tabla = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    sea res = ""
+    sea i = 0
+    sea n = longitud(datos)
+    mientras i < n {
+        sea b = datos[i]
+        res = res + tabla[(b >> 4) & 0x0f] + tabla[b & 0x0f]
+        i = i + 1
+    }
+    retorna res
+}

@@ -1,0 +1,193 @@
+// Inyector de metadatos EXIF para stickers de WhatsApp (RIFF/WebP en WASM puro)
+
+funcion exif_escapar_json(s: texto) -> texto {
+    sea r = reemplazar(s, "\\", "\\\\")
+    retorna reemplazar(r, "\"", "\\\"")
+}
+
+funcion exif_escribir_u32_le(buf: bytes, pos: entero, val: entero) -> vacio {
+    buf[pos] = val & 0xff
+    buf[pos + 1] = (val >> 8) & 0xff
+    buf[pos + 2] = (val >> 16) & 0xff
+    buf[pos + 3] = (val >> 24) & 0xff
+}
+
+funcion exif_leer_u32_le(buf: bytes, pos: entero) -> entero {
+    retorna buf[pos] | (buf[pos + 1] << 8) | (buf[pos + 2] << 16) | (buf[pos + 3] << 24)
+}
+
+funcion exif_tag_es(buf: bytes, pos: entero, a: entero, b: entero, c: entero, d: entero) -> booleano {
+    retorna buf[pos] == a y buf[pos + 1] == b y buf[pos + 2] == c y buf[pos + 3] == d
+}
+
+funcion exif_construir_chunk(pack: texto, autor: texto) -> bytes {
+    sea json_txt = "{\"sticker-pack-id\":\"com.carc3lt.lux\",\"sticker-pack-name\":\"" +
+        exif_escapar_json(pack) + "\",\"sticker-pack-publisher\":\"" +
+        exif_escapar_json(autor) + "\",\"emojis\":[\"🔊\"]}"
+    sea json_b = a_bytes(json_txt)
+    sea jlen = longitud(json_b)
+
+    // Payload EXIF = 22 bytes de cabecera TIFF WhatsApp + JSON UTF-8
+    sea payload_len = 22 + jlen
+    sea pad = payload_len & 1
+    sea out = crear_bytes(8 + payload_len + pad)
+
+    // FourCC "EXIF" + tamaño del payload
+    out[0] = 69
+    out[1] = 88
+    out[2] = 73
+    out[3] = 70
+    exif_escribir_u32_le(out, 4, payload_len)
+
+    // Cabecera TIFF little-endian estándar de WhatsApp (22 bytes, tag 0x5741)
+    out[8] = 0x49
+    out[9] = 0x49
+    out[10] = 0x2a
+    out[11] = 0x00
+    out[12] = 0x08
+    out[13] = 0x00
+    out[14] = 0x00
+    out[15] = 0x00
+    out[16] = 0x01
+    out[17] = 0x00
+    out[18] = 0x41
+    out[19] = 0x57
+    out[20] = 0x07
+    out[21] = 0x00
+    exif_escribir_u32_le(out, 22, jlen)
+    out[26] = 0x16
+    out[27] = 0x00
+    out[28] = 0x00
+    out[29] = 0x00
+
+    sea i = 0
+    mientras i < jlen {
+        out[30 + i] = json_b[i]
+        i = i + 1
+    }
+    retorna out
+}
+
+// Inserta o reemplaza el chunk EXIF en cualquier WebP (estático o animado)
+funcion inyectar_exif_webp(webp: bytes, pack: texto, autor: texto) -> bytes {
+    sea n = longitud(webp)
+    si n < 20 {
+        retorna webp
+    }
+    // Validar cabecera "RIFF" ... "WEBP"
+    si no exif_tag_es(webp, 0, 82, 73, 70, 70) o no exif_tag_es(webp, 8, 87, 69, 66, 80) {
+        retorna webp
+    }
+
+    sea tiene_vp8x = exif_tag_es(webp, 12, 86, 80, 56, 88)
+    sea extra_vp8x = 0
+    si no tiene_vp8x {
+        extra_vp8x = 18
+    }
+
+    // Primera pasada: calcular tamaño total sin chunks EXIF previos
+    sea cuerpo_len = 0
+    sea pos = 12
+    mientras pos + 8 <= n {
+        sea tam = exif_leer_u32_le(webp, pos + 4)
+        si pos + 8 + tam > n {
+            romper
+        }
+        sea padded = tam + (tam & 1)
+        si no exif_tag_es(webp, pos, 69, 88, 73, 70) {
+            cuerpo_len = cuerpo_len + 8 + padded
+        }
+        pos = pos + 8 + padded
+    }
+
+    sea exif_chunk = exif_construir_chunk(pack, autor)
+    sea total = 12 + extra_vp8x + cuerpo_len + longitud(exif_chunk)
+    sea out = crear_bytes(total)
+
+    // Cabecera RIFF + tamaño actualizado + WEBP
+    out[0] = 82
+    out[1] = 73
+    out[2] = 70
+    out[3] = 70
+    exif_escribir_u32_le(out, 4, total - 8)
+    out[8] = 87
+    out[9] = 69
+    out[10] = 66
+    out[11] = 80
+
+    sea dst = 12
+
+    // Si es un WebP simple (VP8 o VP8L), anteponer VP8X con el flag EXIF activo
+    si no tiene_vp8x {
+        sea w_m1 = 511
+        sea h_m1 = 511
+        sea flags = 0x08
+
+        si exif_tag_es(webp, 12, 86, 80, 56, 32) y n >= 30 {
+            si webp[23] == 0x9d y webp[24] == 0x01 y webp[25] == 0x2a {
+                sea w = (webp[26] | (webp[27] << 8)) & 0x3fff
+                sea h = (webp[28] | (webp[29] << 8)) & 0x3fff
+                si w > 0 y h > 0 {
+                    w_m1 = w - 1
+                    h_m1 = h - 1
+                }
+            }
+        } sino si exif_tag_es(webp, 12, 86, 80, 56, 76) y n >= 25 {
+            sea bits = webp[21] | (webp[22] << 8) | (webp[23] << 16) | (webp[24] << 24)
+            w_m1 = bits & 0x3fff
+            h_m1 = (bits >> 14) & 0x3fff
+            si ((bits >> 28) & 1) == 1 {
+                flags = 0x18
+            }
+        }
+
+        out[12] = 86
+        out[13] = 80
+        out[14] = 56
+        out[15] = 88
+        exif_escribir_u32_le(out, 16, 10)
+        out[20] = flags
+        out[24] = w_m1 & 0xff
+        out[25] = (w_m1 >> 8) & 0xff
+        out[26] = (w_m1 >> 16) & 0xff
+        out[27] = h_m1 & 0xff
+        out[28] = (h_m1 >> 8) & 0xff
+        out[29] = (h_m1 >> 16) & 0xff
+        dst = 30
+    }
+
+    // Copiar todos los chunks originales (excepto EXIF anterior)
+    pos = 12
+    mientras pos + 8 <= n {
+        sea tam = exif_leer_u32_le(webp, pos + 4)
+        si pos + 8 + tam > n {
+            romper
+        }
+        sea padded = tam + (tam & 1)
+        si no exif_tag_es(webp, pos, 69, 88, 73, 70) {
+            sea k = 0
+            sea copiar = 8 + tam
+            mientras k < copiar {
+                out[dst + k] = webp[pos + k]
+                k = k + 1
+            }
+            dst = dst + 8 + padded
+        }
+        pos = pos + 8 + padded
+    }
+
+    // Si ya tenía VP8X, encender el bit EXIF (0x08) en out[20]
+    si tiene_vp8x {
+        out[20] = out[20] | 0x08
+    }
+
+    // Adjuntar el chunk EXIF al final
+    sea e = 0
+    sea elen = longitud(exif_chunk)
+    mientras e < elen {
+        out[dst + e] = exif_chunk[e]
+        e = e + 1
+    }
+
+    retorna out
+}

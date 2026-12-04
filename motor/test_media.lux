@@ -1,0 +1,29 @@
+pide consola
+pide archivos "."
+pide sistema
+importar "media.lux"
+
+sea con_sonido = tiene_sonido("entrada/test_sonido.mp4")
+sea silencio = tiene_sonido("entrada/test_silencio.mp4")
+
+muestra "test_sonido.mp4 tiene sonido: " + con_sonido
+muestra "test_silencio.mp4 tiene sonido: " + silencio
+
+si no con_sonido o silencio {
+    lanzar "FALLO en detección de volumen"
+}
+
+video_a_webp("entrada/test_sonido.mp4", "salida/test_animado.webp")
+sea seg = audio_a_opus("entrada/test_sonido.mp4", "salida/test_audio.ogg")
+
+sea webp = leer_bytes("salida/test_animado.webp")
+sea ogg = leer_bytes("salida/test_audio.ogg")
+
+muestra "WebP generado: " + longitud(webp) + " bytes"
+muestra "OGG Opus generado: " + longitud(ogg) + " bytes (" + seg + " s)"
+
+si longitud(webp) > 0 y longitud(ogg) > 0 y seg >= 3 y seg <= 4 {
+    muestra "OK: Módulo multimedia verificado"
+} sino {
+    lanzar "FALLO en generación de WebP/OGG"
+}

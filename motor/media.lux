@@ -1,0 +1,120 @@
+// Módulo multimedia para stickers con sonido (ffmpeg + ffprobe desde Lux)
+
+funcion escapar_sh(s: texto) -> texto {
+    retorna "'" + reemplazar(s, "'", "'\\''") + "'"
+}
+
+funcion es_video(ruta: texto) -> booleano {
+    sea r = a_minusculas(ruta)
+    retorna termina_con(r, ".mp4") o termina_con(r, ".mov") o termina_con(r, ".mkv") o termina_con(r, ".webm") o termina_con(r, ".gif")
+}
+
+funcion es_sticker(ruta: texto) -> booleano {
+    retorna termina_con(a_minusculas(ruta), ".webp")
+}
+
+// Verifica que exista pista de audio y que el volumen máximo supere -50 dB
+funcion tiene_sonido(archivo: texto) -> booleano {
+    intentar {
+        sea pistas = recortar(ejecutar_comando("ffprobe", [
+            "-v", "error",
+            "-select_streams", "a",
+            "-show_entries", "stream=index",
+            "-of", "csv=p=0",
+            archivo
+        ]))
+        si longitud(pistas) == 0 {
+            retorna falso
+        }
+
+        // volumedetect escribe en stderr, por eso redirigimos 2>&1
+        sea cmd = "ffmpeg -i " + escapar_sh(archivo) + " -t 10 -vn -af volumedetect -f null - 2>&1"
+        sea salida = ejecutar_shell(cmd)
+        sea partes = dividir(salida, "max_volume:")
+        si longitud(partes) < 2 {
+            retorna falso
+        }
+
+        sea resto = recortar(partes[1])
+        sea tokens = dividir(resto, " ")
+        si longitud(tokens) == 0 {
+            retorna falso
+        }
+
+        sea db_txt = recortar(tokens[0])
+        si db_txt == "-inf" {
+            retorna falso
+        }
+
+        sea db = 0.0
+        si empieza_con(db_txt, "-") {
+            db = 0.0 - a_decimal(reemplazar(db_txt, "-", ""))
+        } sino {
+            db = a_decimal(db_txt)
+        }
+
+        retorna db > -50.0
+    } capturar err {
+        retorna falso
+    }
+}
+
+funcion duracion_seg(archivo: texto) -> entero {
+    intentar {
+        sea out = recortar(ejecutar_comando("ffprobe", [
+            "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "csv=p=0",
+            archivo
+        ]))
+        si longitud(out) == 0 {
+            retorna 1
+        }
+        sea d = a_decimal(out)
+        sea ent = a_entero(d)
+        si d > a_decimal(ent) {
+            ent = ent + 1
+        }
+        si ent < 1 {
+            retorna 1
+        }
+        si ent > 10 {
+            retorna 10
+        }
+        retorna ent
+    } capturar err {
+        retorna 1
+    }
+}
+
+funcion imagen_a_webp(entrada: texto, salida: texto) -> vacio {
+    ejecutar_comando("ffmpeg", [
+        "-y", "-i", entrada,
+        "-vf", "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
+        "-c:v", "libwebp", "-lossless", "0", "-quality", "80",
+        "-frames:v", "1",
+        salida
+    ])
+}
+
+funcion video_a_webp(entrada: texto, salida: texto) -> vacio {
+    ejecutar_comando("ffmpeg", [
+        "-y", "-i", entrada,
+        "-t", "6", "-an",
+        "-vf", "fps=15,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
+        "-c:v", "libwebp", "-lossless", "0", "-compression_level", "6",
+        "-q:v", "50", "-loop", "0", "-preset", "default",
+        salida
+    ])
+}
+
+funcion audio_a_opus(entrada: texto, salida: texto) -> entero {
+    ejecutar_comando("ffmpeg", [
+        "-y", "-i", entrada,
+        "-vn", "-t", "10",
+        "-c:a", "libopus", "-b:a", "48k", "-ac", "1", "-ar", "48000",
+        "-application", "voip",
+        salida
+    ])
+    retorna duracion_seg(salida)
+}

@@ -1,0 +1,20 @@
+# Credenciales privadas de WhatsApp (NUNCA subir)
+puente/sesion/
+.env
+
+# Dependencias de Node
+puente/node_modules/
+
+# Archivos multimedia temporales y binarios compilados
+entrada/*
+!entrada/.gitkeep
+salida/*
+!salida/.gitkeep
+*.wasm
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.webp
+*.ogg
+*.mp3

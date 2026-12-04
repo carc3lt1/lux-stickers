@@ -1,0 +1,22 @@
+pide consola
+importar "protobuf.lux"
+
+sea sticker = crear_bytes(2)
+sticker[0] = 0x08
+sticker[1] = 0x01
+
+sea audio = crear_bytes(2)
+audio[0] = 0x10
+audio[1] = 0x05
+
+sea crudo = armar_audio_sticker(sticker, audio)
+sea hex = bytes_a_hex(crudo)
+sea esperado = "b2080c0a0ad201070801d201021005"
+
+muestra "Bytes generados (" + longitud(crudo) + "): " + hex
+
+si hex == esperado {
+    muestra "OK: Protobuf campo 134 verificado en WASM puro"
+} sino {
+    lanzar "FALLO: esperado " + esperado + ", obtenido " + hex
+}
