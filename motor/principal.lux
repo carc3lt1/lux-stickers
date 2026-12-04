@@ -18,6 +18,15 @@ funcion leer_env(clave: texto, defecto: texto) -> texto {
     retorna defecto
 }
 
+funcion limpiar_temp(job_id: texto, ruta_w: texto, ruta_o: texto) -> vacio {
+    si job_id != "actual" {
+        intentar {
+            ejecutar_comando("rm", ["-f", ruta_w, ruta_o])
+        } capturar err {
+        }
+    }
+}
+
 funcion obtener_args() -> lista<texto> {
     sea todos = argumentos()
     sea limpios: lista<texto> = []
@@ -57,81 +66,93 @@ funcion iniciar() -> vacio {
         entrada_audio = args[1]
     }
 
+    sea job_id = leer_env("LUX_JOB_ID", "actual")
+    sea destino = leer_env("LUX_DESTINO", "")
     sea pack = leer_env("LUX_PACK", "Lux Sound Stickers")
     sea autor = leer_env("LUX_AUTOR", "CARC3LT")
 
-    sea webp_ruta = "salida/sticker_actual.webp"
-    sea ogg_ruta = "salida/audio_actual.ogg"
+    sea webp_ruta = "salida/sticker_" + job_id + ".webp"
+    sea ogg_ruta = "salida/audio_" + job_id + ".ogg"
     sea animado = falso
 
-    muestra "[1/4] Preparando sticker desde: " + entrada_media
-    si es_sticker(entrada_media) {
-        ejecutar_comando("cp", [entrada_media, webp_ruta])
-    } sino si es_video(entrada_media) {
-        video_a_webp(entrada_media, webp_ruta)
-        animado = verdadero
-    } sino {
-        imagen_a_webp(entrada_media, webp_ruta)
-    }
-
-    si longitud(entrada_audio) == 0 {
-        si no es_video(entrada_media) {
-            lanzar "Una foto o sticker necesita un archivo de audio como segundo parámetro"
-        }
-        si no tiene_sonido(entrada_media) {
-            lanzar "El video no tiene sonido real (<= -50 dB). Pasa un audio como segundo parámetro."
-        }
-        entrada_audio = entrada_media
-    }
-
-    muestra "[2/4] Convirtiendo audio a OGG Opus (max 10 s) y firmando EXIF (" + autor + ")..."
-    sea seg = audio_a_opus(entrada_audio, ogg_ruta)
-
-    sea webp_crudo = leer_bytes(webp_ruta)
-    sea webp_bytes = inyectar_exif_webp(webp_crudo, pack, autor)
-    escribir_bytes(webp_ruta, webp_bytes)
-    sea ogg_bytes = leer_bytes(ogg_ruta)
-    muestra "      WebP firmado: " + longitud(webp_bytes) + " bytes | OGG: " + longitud(ogg_bytes) + " bytes (" + seg + " s)"
-
-    muestra "[3/4] Conectando con el puente local (ws://127.0.0.1:9100)..."
-    sea conn = ws_conectar("ws://127.0.0.1:9100")
-
     intentar {
-        sea meta: mapa<texto> = {}
-        si animado {
-            meta["animado"] = "si"
+        muestra "[1/4] Preparando sticker desde: " + entrada_media
+        si es_sticker(entrada_media) {
+            ejecutar_comando("cp", [entrada_media, webp_ruta])
+            si leer_env("LUX_ANIMADO", "no") == "si" {
+                animado = verdadero
+            }
+        } sino si es_video(entrada_media) {
+            video_a_webp(entrada_media, webp_ruta)
+            animado = verdadero
         } sino {
-            meta["animado"] = "no"
+            imagen_a_webp(entrada_media, webp_ruta)
         }
-        meta["seg"] = a_texto(seg)
-        meta["destino"] = ""
 
-        ws_enviar(conn, mapa_a_json(meta))
-        ws_enviar_bytes(conn, webp_bytes)
-        ws_enviar_bytes(conn, ogg_bytes)
-
-        muestra "[4/4] Recibiendo nodos subidos y ensamblando Protobuf campo 134 en WASM..."
-        sea sticker_pb = ws_recibir_bytes(conn)
-        sea audio_pb = ws_recibir_bytes(conn)
-
-        sea payload_134 = armar_audio_sticker(sticker_pb, audio_pb)
-        muestra "      Protobuf crudo armado por Lux: " + longitud(payload_134) + " bytes"
-
-        ws_enviar_bytes(conn, payload_134)
-        sea resp = ws_recibir(conn)
-        ws_cerrar(conn)
-
-        si json_ruta(resp, "ok") == "si" {
-            muestra "LISTO: Sticker con sonido enviado a " + json_ruta(resp, "destino")
-            muestra "Pack: " + pack + " | Autor: " + autor
-        } sino {
-            lanzar "Error del puente WA: " + json_ruta(resp, "error")
+        si longitud(entrada_audio) == 0 {
+            si no es_video(entrada_media) {
+                lanzar "SIN_SONIDO"
+            }
+            si no tiene_sonido(entrada_media) {
+                lanzar "SIN_SONIDO"
+            }
+            entrada_audio = entrada_media
         }
-    } capturar err {
+
+        muestra "[2/4] Convirtiendo audio a OGG Opus (max 10 s) y firmando EXIF (" + autor + ")..."
+        sea seg = audio_a_opus(entrada_audio, ogg_ruta)
+
+        sea webp_crudo = leer_bytes(webp_ruta)
+        sea webp_bytes = inyectar_exif_webp(webp_crudo, pack, autor)
+        escribir_bytes(webp_ruta, webp_bytes)
+        sea ogg_bytes = leer_bytes(ogg_ruta)
+        muestra "      WebP firmado: " + longitud(webp_bytes) + " bytes | OGG: " + longitud(ogg_bytes) + " bytes (" + seg + " s)"
+
+        muestra "[3/4] Conectando con el puente local (ws://127.0.0.1:9100)..."
+        sea conn = ws_conectar("ws://127.0.0.1:9100")
+
         intentar {
+            sea meta: mapa<texto> = {}
+            si animado {
+                meta["animado"] = "si"
+            } sino {
+                meta["animado"] = "no"
+            }
+            meta["seg"] = a_texto(seg)
+            meta["destino"] = destino
+            meta["job_id"] = job_id
+
+            ws_enviar(conn, mapa_a_json(meta))
+            ws_enviar_bytes(conn, webp_bytes)
+            ws_enviar_bytes(conn, ogg_bytes)
+
+            muestra "[4/4] Recibiendo nodos subidos y ensamblando Protobuf campo 134 en WASM..."
+            sea sticker_pb = ws_recibir_bytes(conn)
+            sea audio_pb = ws_recibir_bytes(conn)
+
+            sea payload_134 = armar_audio_sticker(sticker_pb, audio_pb)
+            muestra "      Protobuf crudo armado por Lux: " + longitud(payload_134) + " bytes"
+
+            ws_enviar_bytes(conn, payload_134)
+            sea resp = ws_recibir(conn)
             ws_cerrar(conn)
-        } capturar e2 {
+
+            si json_ruta(resp, "ok") == "si" {
+                muestra "LISTO: Sticker con sonido enviado a " + json_ruta(resp, "destino")
+            } sino {
+                lanzar "Error del puente WA: " + json_ruta(resp, "error")
+            }
+        } capturar err_ws {
+            intentar {
+                ws_cerrar(conn)
+            } capturar e2 {
+            }
+            lanzar err_ws
         }
+
+        limpiar_temp(job_id, webp_ruta, ogg_ruta)
+    } capturar err {
+        limpiar_temp(job_id, webp_ruta, ogg_ruta)
         lanzar err
     }
 }
