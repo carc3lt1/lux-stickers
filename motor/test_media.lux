@@ -2,29 +2,59 @@ pide consola
 pide archivos "."
 pide sistema "ffmpeg"
 pide sistema "ffprobe"
+pide sistema "rm"
 importar "media.lux"
 
-sea con_sonido = tiene_sonido("entrada/test_sonido.mp4")
-sea silencio = tiene_sonido("entrada/test_silencio.mp4")
+sea vid_sonido = "entrada/_test_sonido.mp4"
+sea vid_silencio = "entrada/_test_silencio.mp4"
+sea out_webp = "salida/_test_animado.webp"
+sea out_ogg = "salida/_test_audio.ogg"
 
-muestra "test_sonido.mp4 tiene sonido: " + con_sonido
-muestra "test_silencio.mp4 tiene sonido: " + silencio
+intentar {
+    ejecutar_comando("ffmpeg", [
+        "-y", "-v", "error",
+        "-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=15",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+        vid_sonido
+    ])
+    ejecutar_comando("ffmpeg", [
+        "-y", "-v", "error",
+        "-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=15",
+        "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+        "-t", "3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+        vid_silencio
+    ])
 
-si no con_sonido o silencio {
-    lanzar "FALLO en detección de volumen"
-}
+    sea con_sonido = tiene_sonido(vid_sonido)
+    sea silencio = tiene_sonido(vid_silencio)
 
-video_a_webp("entrada/test_sonido.mp4", "salida/test_animado.webp")
-sea seg = audio_a_opus("entrada/test_sonido.mp4", "salida/test_audio.ogg")
+    muestra "test_sonido tiene sonido: " + con_sonido
+    muestra "test_silencio tiene sonido: " + silencio
 
-sea webp = leer_bytes("salida/test_animado.webp")
-sea ogg = leer_bytes("salida/test_audio.ogg")
+    si no con_sonido o silencio {
+        lanzar "FALLO en detección de volumen"
+    }
 
-muestra "WebP generado: " + longitud(webp) + " bytes"
-muestra "OGG Opus generado: " + longitud(ogg) + " bytes (" + seg + " s)"
+    video_a_webp(vid_sonido, out_webp)
+    sea seg = audio_a_opus(vid_sonido, out_ogg)
 
-si longitud(webp) > 0 y longitud(ogg) > 0 y seg >= 3 y seg <= 4 {
-    muestra "OK: Módulo multimedia verificado"
-} sino {
-    lanzar "FALLO en generación de WebP/OGG"
+    sea webp = leer_bytes(out_webp)
+    sea ogg = leer_bytes(out_ogg)
+
+    muestra "WebP generado: " + longitud(webp) + " bytes"
+    muestra "OGG Opus generado: " + longitud(ogg) + " bytes (" + seg + " s)"
+
+    ejecutar_comando("rm", ["-f", vid_sonido, vid_silencio, out_webp, out_ogg])
+
+    si longitud(webp) > 0 y longitud(ogg) > 0 y seg >= 3 y seg <= 4 {
+        muestra "OK: Módulo multimedia verificado"
+    } sino {
+        lanzar "FALLO en generación de WebP/OGG"
+    }
+} capturar err {
+    intentar {
+        ejecutar_comando("rm", ["-f", vid_sonido, vid_silencio, out_webp, out_ogg])
+    } capturar _ {}
+    lanzar err
 }

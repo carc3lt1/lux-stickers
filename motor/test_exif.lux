@@ -1,10 +1,28 @@
 pide consola
-pide archivos "."
 importar "exif.lux"
 
-sea orig = leer_bytes("salida/test_animado.webp")
+// WebP mínimo válido (RIFF + WEBP + VP8X 512x512) construido en memoria (WASM puro)
+sea orig = crear_bytes(30)
+orig[0] = 82
+orig[1] = 73
+orig[2] = 70
+orig[3] = 70
+orig[4] = 22
+orig[8] = 87
+orig[9] = 69
+orig[10] = 66
+orig[11] = 80
+orig[12] = 86
+orig[13] = 80
+orig[14] = 56
+orig[15] = 88
+orig[16] = 10
+orig[24] = 0xff
+orig[25] = 0x01
+orig[27] = 0xff
+orig[28] = 0x01
+
 sea firmado = inyectar_exif_webp(orig, "Lux Sound Stickers", "CARC3LT")
-escribir_bytes("salida/test_firmado.webp", firmado)
 
 sea flag_exif = (firmado[20] & 0x08) == 0x08
 muestra "Original: " + longitud(orig) + " bytes -> Firmado: " + longitud(firmado) + " bytes"

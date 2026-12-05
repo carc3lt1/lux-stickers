@@ -1,0 +1,36 @@
+name: CI de lux-stickers
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  auditar-y-probar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Instalar ffmpeg y ffprobe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Descargar Lux v1.5.0 estático
+        run: |
+          curl -fL "https://github.com/carc3lt1/lux-lang/releases/download/v1.5.0/lux-linux-x86_64" -o /tmp/lux
+          chmod +x /tmp/lux
+          sudo mv /tmp/lux /usr/local/bin/lux
+          lux ayuda | head -n 1
+
+      - name: Auditar permisos del motor (riesgo MEDIO, sin advertencias)
+        run: |
+          OUT=$(lux auditar motor/principal.lux)
+          echo "$OUT"
+          echo "$OUT" | grep -q "Riesgo  : MEDIO"
+          echo "$OUT" | grep -q "Advertencias: ninguna"
+
+      - name: Ejecutar pruebas unitarias en sandbox WASM
+        run: lux probar motor
