@@ -27,21 +27,28 @@ funcion tiene_sonido(archivo: texto) -> booleano {
             retorna falso
         }
 
-        // volumedetect escribe en stderr, por eso redirigimos 2>&1
-        sea cmd = "ffmpeg -i " + escapar_sh(archivo) + " -t 10 -vn -af volumedetect -f null - 2>&1"
-        sea salida = ejecutar_shell(cmd)
-        sea partes = dividir(salida, "max_volume:")
+        // astats + ametadata imprime el pico máximo en dB directo a stdout (sin shell)
+        sea salida = ejecutar_comando("ffmpeg", [
+            "-v", "error",
+            "-i", archivo,
+            "-t", "10",
+            "-vn",
+            "-af", "astats=metadata=1:reset=0,ametadata=mode=print:key=lavfi.astats.Overall.Peak_level:file=-",
+            "-f", "null",
+            "-"
+        ])
+        sea partes = dividir(salida, "lavfi.astats.Overall.Peak_level=")
         si longitud(partes) < 2 {
             retorna falso
         }
 
-        sea resto = recortar(partes[1])
-        sea tokens = dividir(resto, " ")
-        si longitud(tokens) == 0 {
+        sea ultimo = partes[longitud(partes) - 1]
+        sea lineas = dividir(ultimo, "\n")
+        si longitud(lineas) == 0 {
             retorna falso
         }
 
-        sea db_txt = recortar(tokens[0])
+        sea db_txt = recortar(lineas[0])
         si db_txt == "-inf" {
             retorna falso
         }

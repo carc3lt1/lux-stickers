@@ -1,6 +1,16 @@
 pide consola
 pide archivos "."
-pide sistema
+pide sistema "ffmpeg"
+pide sistema "ffprobe"
+pide sistema "rm"
+pide sistema "cp"
+pide entorno "LUX_MEDIA"
+pide entorno "LUX_AUDIO"
+pide entorno "LUX_JOB_ID"
+pide entorno "LUX_DESTINO"
+pide entorno "LUX_PACK"
+pide entorno "LUX_AUTOR"
+pide entorno "LUX_ANIMADO"
 pide red "127.0.0.1:9100"
 
 importar "protobuf.lux"

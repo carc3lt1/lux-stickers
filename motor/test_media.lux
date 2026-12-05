@@ -1,6 +1,7 @@
 pide consola
 pide archivos "."
-pide sistema
+pide sistema "ffmpeg"
+pide sistema "ffprobe"
 importar "media.lux"
 
 sea con_sonido = tiene_sonido("entrada/test_sonido.mp4")
